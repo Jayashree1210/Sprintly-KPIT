@@ -2,7 +2,7 @@
 
 Agile project management tool for the KPIT Technologies full-stack internship assignment.
 
-This repository currently contains the approved folder layout only. Application code is not implemented yet.
+SprintFlow is an agile project management API for projects, user stories, and tasks, with persistent background jobs for sprint health reports.
 
 ## Overview
 
@@ -26,19 +26,15 @@ Work is stored in this order. A parent owns its children, and deleting a parent 
 2. User Story
 3. Task
 
-Background jobs are stored separately from that hierarchy. A job records status, attempt count, and the last error so a failed run can be retried.
+Background jobs are stored separately from that hierarchy. Sprint health reports summarize project, story, and task counts, flag projects without stories and stories without tasks, and can be retried after failure. The report measures work structure; it does not infer task completion.
 
 ## Setup
 
-Planned once the application exists:
-
 1. Create and activate a virtual environment.
 2. Install dependencies from `requirements.txt`.
-3. Start the app so SQLite can create its database file at runtime.
+3. Start the app; SQLite creates or safely updates its database schema at startup.
 
 ## Run
-
-Planned command:
 
 ```bash
 uvicorn app.main:app --reload
@@ -46,12 +42,10 @@ uvicorn app.main:app --reload
 
 ## Features
 
-Planned behavior, not yet implemented:
-
-- Create, read, update, and delete projects, user stories, and tasks.
+- Create, read, update, and delete projects, user stories, and tasks through the API.
 - Persistent storage in SQLite.
-- Responsive dashboard shell with a sidebar, top bar, and flash area.
-- One background workflow with visible job status, failure handling, and retry.
+- Persistent sprint health report jobs with polling, status, failure handling, automatic retries, and manual retry.
+- Read a completed report through `GET /jobs/{job_id}`, enqueue one with `POST /jobs/sprint-health-report`, and retry failed jobs with `POST /jobs/{job_id}/retry`.
 
 ## Project structure
 

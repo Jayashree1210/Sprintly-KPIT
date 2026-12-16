@@ -3,7 +3,7 @@
 from collections.abc import Generator
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, create_engine, event
+from sqlalchemy import DateTime, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.config import settings
@@ -51,6 +51,18 @@ def enable_sqlite_foreign_keys(dbapi_connection, connection_record) -> None:
 
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def initialize_database() -> None:
+    """Create missing tables and apply safe additive SQLite schema updates."""
+    Base.metadata.create_all(bind=engine)
+    if engine.dialect.name != "sqlite":
+        return
+
+    columns = {column["name"] for column in inspect(engine).get_columns("jobs")}
+    if "result" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE jobs ADD COLUMN result JSON"))
 
 
 def get_db() -> Generator[Session, None, None]:

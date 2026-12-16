@@ -1,12 +1,17 @@
 """FastAPI application for the SprintFlow HTTP API."""
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.config import settings
-from app.database import Base, engine
+from app.database import initialize_database
 from app.routers import jobs, projects, stories, tasks
+from app.workers.background import run_worker
+
+logger = logging.getLogger(__name__)
 
 OPENAPI_TAGS = [
     {
@@ -23,16 +28,24 @@ OPENAPI_TAGS = [
     },
     {
         "name": "jobs",
-        "description": "Persistent background job records: status, attempts, errors, and completion.",
+        "description": "Persistent background jobs, report results, and retries.",
     },
 ]
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Create database tables when the API process starts."""
-    Base.metadata.create_all(bind=engine)
-    yield
+    """Initialize storage and run the persistent worker with the API lifecycle."""
+    initialize_database()
+    stop_event = asyncio.Event()
+    worker_task = asyncio.create_task(run_worker(stop_event), name="sprintflow-job-worker")
+    logger.info("SprintFlow background worker started")
+    try:
+        yield
+    finally:
+        stop_event.set()
+        await worker_task
+        logger.info("SprintFlow background worker stopped")
 
 
 app = FastAPI(
