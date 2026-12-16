@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard · SprintFlow{% endblock %}
+
+{% block content %}
+<section class="view-panel" id="view-dashboard" data-view-panel="dashboard">
+  <div class="page-heading-row">
+    <div>
+      <div class="eyebrow">OVERVIEW</div>
+      <h1 class="page-title">Good work starts here.</h1>
+      <p class="page-subtitle">A clear view of your projects and the work moving them forward.</p>
+    </div>
+    <button class="btn btn-primary" type="button" data-action="generate-report">
+      <span class="button-spark" aria-hidden="true">✦</span>
+      Generate health report
+    </button>
+  </div>
+
+  <div class="stats-grid" aria-label="Workspace totals">
+    <article class="stat-card">
+      <div class="stat-topline"><span class="stat-icon stat-icon-blue">▦</span><span class="stat-label">Total projects</span></div>
+      <div class="stat-value" id="stat-projects">{{ project_count }}</div>
+      <div class="stat-footnote">Across your workspace</div>
+    </article>
+    <article class="stat-card">
+      <div class="stat-topline"><span class="stat-icon stat-icon-violet">◇</span><span class="stat-label">User stories</span></div>
+      <div class="stat-value" id="stat-stories">{{ story_count }}</div>
+      <div class="stat-footnote">Ideas shaped into work</div>
+    </article>
+    <article class="stat-card">
+      <div class="stat-topline"><span class="stat-icon stat-icon-teal">✓</span><span class="stat-label">Tasks</span></div>
+      <div class="stat-value" id="stat-tasks">{{ task_count }}</div>
+      <div class="stat-footnote">Actionable work items</div>
+    </article>
+  </div>
+
+  <div class="dashboard-grid">
+    <section class="surface-card recent-card">
+      <div class="section-heading">
+        <div>
+          <h2 class="section-title">Recent projects</h2>
+          <p class="section-caption">Pick up where your team left off.</p>
+        </div>
+        <button class="text-button" type="button" data-view-target="projects">View all <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="recent-list" id="dashboard-projects">
+        {% for project in recent_projects %}
+        <button
+          class="recent-project-row"
+          type="button"
+          data-view-target="projects"
+          data-project-id="{{ project.id }}"
+        >
+          <span class="project-monogram">{{ project.name[:1]|upper }}</span>
+          <span class="recent-project-copy">
+            <span class="recent-project-name">{{ project.name }}</span>
+            <span class="recent-project-description">{{ project.description or "No description yet" }}</span>
+          </span>
+          <span class="recent-date">{{ project.updated_at.strftime("%b %d") }}</span>
+          <span class="row-arrow" aria-hidden="true">›</span>
+        </button>
+        {% else %}
+        <div class="empty-state compact-empty">
+          <span class="empty-state-mark">+</span>
+          <div><strong>No projects yet</strong><p>Create your first project to get started.</p></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="surface-card activity-card">
+      <div class="section-heading">
+        <div>
+          <h2 class="section-title">Recent reports</h2>
+          <p class="section-caption">Background jobs and report status.</p>
+        </div>
+        <button class="text-button" type="button" data-view-target="reports">View reports <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="activity-list" id="dashboard-jobs">
+        {% for job in recent_jobs %}
+        <div class="activity-row">
+          <span class="activity-icon" aria-hidden="true">✦</span>
+          <span class="activity-copy">
+            <span class="activity-title">{{ job.job_type.replace("_", " ")|title }}</span>
+            <span class="activity-date">{{ job.created_at.strftime("%b %d, %Y · %H:%M") }}</span>
+          </span>
+          <span class="status-badge status-{{ job.status }}">{{ job.status }}</span>
+        </div>
+        {% else %}
+        <div class="empty-state compact-empty">
+          <span class="empty-state-mark">✦</span>
+          <div><strong>No reports yet</strong><p>Generate a health report to see it here.</p></div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</section>
+
+<section class="view-panel" id="view-projects" data-view-panel="projects" hidden>
+  <div class="page-heading-row">
+    <div>
+      <div class="eyebrow">YOUR WORKSPACE</div>
+      <h1 class="page-title">Projects</h1>
+      <p class="page-subtitle">Organize stories and tasks around the outcomes that matter.</p>
+    </div>
+    <button class="btn btn-primary" type="button" data-action="add-project">
+      <span aria-hidden="true">＋</span> New project
+    </button>
+  </div>
+  <div class="project-workspace">
+    <section class="surface-card project-list-card" aria-label="Projects">
+      <div class="section-heading project-list-heading">
+        <div><h2 class="section-title">All projects</h2><p class="section-caption" id="project-count-label">Loading projects...</p></div>
+      </div>
+      <div class="project-list" id="project-list">
+        <div class="loading-state"><span class="spinner"></span>Loading projects...</div>
+      </div>
+    </section>
+    <section class="surface-card project-detail-card" id="project-detail" aria-live="polite">
+      <div class="empty-state detail-empty">
+        <span class="empty-state-mark">▦</span>
+        <div><strong>Select a project</strong><p>Choose a project to see its stories and tasks.</p></div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<section class="view-panel" id="view-reports" data-view-panel="reports" hidden>
+  <div class="page-heading-row">
+    <div>
+      <div class="eyebrow">INSIGHTS</div>
+      <h1 class="page-title">Reports</h1>
+      <p class="page-subtitle">Generate a snapshot of project structure and follow it as it runs.</p>
+    </div>
+    <button class="btn btn-primary" id="report-button" type="button" data-action="generate-report">
+      <span class="button-spark" aria-hidden="true">✦</span>
+      Generate health report
+    </button>
+  </div>
+  <section class="surface-card reports-card">
+    <div class="section-heading">
+      <div><h2 class="section-title">Background jobs</h2><p class="section-caption">Report status refreshes automatically while a job is running.</p></div>
+      <button class="btn btn-outline-secondary btn-sm" type="button" data-action="refresh-jobs">Refresh</button>
+    </div>
+    <div class="reports-list" id="reports-list">
+      <div class="loading-state"><span class="spinner"></span>Loading reports...</div>
+    </div>
+  </section>
+</section>
+
+<div class="mobile-scrim" id="mobile-scrim"></div>
+{% endblock %}

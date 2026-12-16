@@ -3,15 +3,27 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func
 
 from app.config import settings
 from app.database import initialize_database
+from app.models.job import Job
+from app.models.project import Project
+from app.models.task import Task
+from app.models.user_story import UserStory
 from app.routers import jobs, projects, stories, tasks
+from app.routers.deps import DbSession
 from app.workers.background import run_worker
 
 logger = logging.getLogger(__name__)
+APP_DIRECTORY = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=str(APP_DIRECTORY / "templates"))
 
 OPENAPI_TAGS = [
     {
@@ -55,7 +67,28 @@ app = FastAPI(
     openapi_tags=OPENAPI_TAGS,
     lifespan=lifespan,
 )
+app.mount(
+    "/static",
+    StaticFiles(directory=str(APP_DIRECTORY / "static")),
+    name="static",
+)
 app.include_router(projects.router)
 app.include_router(stories.router)
 app.include_router(tasks.router)
 app.include_router(jobs.router)
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def dashboard(request: Request, db: DbSession) -> HTMLResponse:
+    """Render the project dashboard with current totals and recent activity."""
+    context = {
+        "request": request,
+        "project_count": db.query(func.count(Project.id)).scalar() or 0,
+        "story_count": db.query(func.count(UserStory.id)).scalar() or 0,
+        "task_count": db.query(func.count(Task.id)).scalar() or 0,
+        "recent_projects": (
+            db.query(Project).order_by(Project.updated_at.desc()).limit(5).all()
+        ),
+        "recent_jobs": db.query(Job).order_by(Job.created_at.desc()).limit(5).all(),
+    }
+    return templates.TemplateResponse(request, "dashboard.html", context)
