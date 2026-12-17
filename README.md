@@ -197,9 +197,14 @@ Job records are persistent, but this implementation does not recover a job left 
 
 ## Security considerations
 
-Implemented safeguards include Pydantic validation for request fields, positive-integer path validation, ORM-based database access, SQLite foreign-key enforcement, and HTML escaping through Jinja templates and the dashboard's JavaScript rendering.
+Implemented safeguards include:
 
-Authentication, authorization, user accounts, and per-user data isolation are **not implemented**. The API does not include rate limiting or a general CSRF protection layer. Do not expose this development application publicly or treat its routes as access-controlled. The Bootstrap stylesheet is loaded from jsDelivr; it is not bundled locally and the current template does not specify Subresource Integrity metadata. A production deployment should address identity and access control, transport security, request protections, dependency and asset policy, logging, and operational configuration.
+- **Input validation and mass-assignment protection:** Pydantic request schemas validate and constrain fields, trim required text, and reject fields not explicitly allowed by each schema. Path identifiers are validated as positive integers, and update routes assign only the fields accepted by their schemas.
+- **Database integrity:** Database access uses SQLAlchemy ORM operations, and SQLite foreign-key enforcement is enabled for each database connection.
+- **Error handling and output escaping:** Missing records return `404` responses, and database constraint violations are rolled back and returned as generic `400` responses. Jinja2 escapes values rendered in HTML templates by default. Background job exceptions are logged and recorded; retryable failures return to the pending state, and exhausted jobs are marked failed.
+- **HTTP response headers:** Responses pass through middleware that sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+
+Authentication, role-based access control (RBAC), rate limiting, and production HTTPS configuration are **not implemented**. The app does not provide user accounts or per-user data isolation, so do not expose it publicly or treat its routes as access-controlled. The Bootstrap stylesheet is loaded from jsDelivr and the current template does not specify Subresource Integrity metadata.
 
 ## Design decisions and trade-offs
 
