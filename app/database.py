@@ -10,7 +10,7 @@ from app.config import settings
 
 
 class Base(DeclarativeBase):
-    """Base class for all SprintFlow ORM models."""
+    """Base class for all Sprintly ORM models."""
 
 
 def utcnow() -> datetime:

@@ -1,4 +1,4 @@
-"""HTTP routers for the SprintFlow API."""
+"""HTTP routers for the Sprintly API."""
 
 from app.routers import jobs, projects, stories, tasks
 

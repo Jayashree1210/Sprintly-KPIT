@@ -1,4 +1,4 @@
-"""Application settings for SprintFlow."""
+"""Application settings for Sprintly."""
 
 import os
 from dataclasses import dataclass
@@ -19,7 +19,7 @@ def _default_database_url() -> str:
 class Settings:
     """Runtime settings loaded from the environment, with local defaults."""
 
-    app_name: str = os.getenv("APP_NAME", "SprintFlow")
+    app_name: str = os.getenv("APP_NAME", "Sprintly")
     database_url: str = os.getenv("DATABASE_URL", _default_database_url())
 
 

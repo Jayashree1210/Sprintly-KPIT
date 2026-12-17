@@ -1,4 +1,4 @@
-"""Pydantic schemas for SprintFlow API requests and responses."""
+"""Pydantic schemas for Sprintly API requests and responses."""
 
 from app.schemas.job import JobCreate, JobRead, JobUpdate
 from app.schemas.project import ProjectCreate, ProjectRead

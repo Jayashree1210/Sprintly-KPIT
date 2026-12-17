@@ -1,6 +1,6 @@
-# SprintFlow
+# Sprintly
 
-SprintFlow is a small Agile project-management application for organizing projects, user stories, and tasks. It combines a FastAPI JSON API with a Jinja2 dashboard and a persistent background workflow that generates project-structure health reports.
+Sprintly is a small Agile project-management application for organizing projects, user stories, and tasks. It combines a FastAPI JSON API with a Jinja2 dashboard and a persistent background workflow that generates project-structure health reports.
 
 ## Features
 
@@ -49,11 +49,11 @@ python -m uvicorn app.main:app --reload
 
 Open the dashboard at <http://127.0.0.1:8000/>. FastAPI's interactive API documentation is available at <http://127.0.0.1:8000/docs>.
 
-By default, the application uses `sprintflow.db` in the repository root. The optional `APP_NAME` and `DATABASE_URL` settings can be supplied as environment variables or through a root `.env` file. For example, a Windows SQLite URL uses forward slashes:
+By default, the application uses the existing `sprintflow.db` file in the repository root. The database filename is intentionally retained to preserve the existing database and its records. The optional `APP_NAME` and `DATABASE_URL` settings can be supplied as environment variables or through a root `.env` file. For example, a Windows SQLite URL uses forward slashes:
 
 ```powershell
-$env:APP_NAME = "SprintFlow"
-$env:DATABASE_URL = "sqlite:///C:/path/to/SprintFlow/sprintflow.db"
+$env:APP_NAME = "Sprintly"
+$env:DATABASE_URL = "sqlite:///C:/path/to/Sprintly/sprintflow.db"
 ```
 
 On application startup, SQLAlchemy creates missing tables. The current SQLite startup code also adds the nullable `jobs.result` column when it is absent from an existing `jobs` table; this is a narrow additive update, not a general migration system.
@@ -61,7 +61,7 @@ On application startup, SQLAlchemy creates missing tables. The current SQLite st
 ## Project structure
 
 ```text
-SprintFlow/
+Sprintly/
 ├── .gitignore
 ├── README.md
 ├── requirements.txt

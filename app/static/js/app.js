@@ -46,7 +46,7 @@
     try {
       response = await fetch(url, { ...options, headers });
     } catch (error) {
-      throw new Error("Could not reach SprintFlow. Check your connection and try again.");
+      throw new Error("Could not reach Sprintly. Check your connection and try again.");
     }
 
     if (response.status === 204) return null;

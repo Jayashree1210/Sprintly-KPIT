@@ -1,1 +1,1 @@
-"""SprintFlow application package."""
+"""Sprintly application package."""

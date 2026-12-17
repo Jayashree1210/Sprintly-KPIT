@@ -1,4 +1,4 @@
-"""FastAPI application for the SprintFlow HTTP API."""
+"""FastAPI application for the Sprintly HTTP API."""
 
 import asyncio
 import logging
@@ -50,14 +50,14 @@ async def lifespan(_app: FastAPI):
     """Initialize storage and run the persistent worker with the API lifecycle."""
     initialize_database()
     stop_event = asyncio.Event()
-    worker_task = asyncio.create_task(run_worker(stop_event), name="sprintflow-job-worker")
-    logger.info("SprintFlow background worker started")
+    worker_task = asyncio.create_task(run_worker(stop_event), name="sprintly-job-worker")
+    logger.info("Sprintly background worker started")
     try:
         yield
     finally:
         stop_event.set()
         await worker_task
-        logger.info("SprintFlow background worker stopped")
+        logger.info("Sprintly background worker stopped")
 
 
 app = FastAPI(
