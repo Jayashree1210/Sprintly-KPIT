@@ -35,28 +35,36 @@ The versions pinned in `requirements.txt` are:
 
 Pydantic is used by the schemas and is installed as part of the FastAPI dependency set; it is not separately pinned in `requirements.txt`.
 
+## Architecture
+
+Sprintly is a single FastAPI application that serves both the HTML dashboard and the JSON API. The application registers project, user-story, task, and job routers, mounts the static assets, and adds the HTTP security headers. Its lifespan initializes the database and starts one asynchronous polling worker.
+
+The browser UI is rendered from Jinja2 templates and uses vanilla JavaScript `fetch()` calls to the same API routes exposed to other clients. Request schemas validate API input; router handlers use SQLAlchemy sessions and services to persist changes in SQLite. The job service claims and processes health-report jobs, while the worker runs synchronous database operations in background threads so they do not block the API event loop.
+
 ## Setup and run on Windows
 
-Run these commands in PowerShell from the repository root. Python 3.13 and the Python launcher (`py`) must be installed.
+Run these commands in PowerShell. Python 3.13 is the documented development runtime.
 
 ```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+git clone https://github.com/Jayashree1210/Sprintly-KPIT.git
+cd Sprintly-KPIT
+python -m venv venv
+.\venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Open the dashboard at <http://127.0.0.1:8000/>. FastAPI's interactive API documentation is available at <http://127.0.0.1:8000/docs>.
 
-By default, the application uses the existing `sprintflow.db` file in the repository root. The database filename is intentionally retained to preserve the existing database and its records. The optional `APP_NAME` and `DATABASE_URL` settings can be supplied as environment variables or through a root `.env` file. For example, a Windows SQLite URL uses forward slashes:
+By default, the application uses the existing `sprintflow.db` file in the repository root. This legacy internal filename is intentionally unchanged; it is not the application brand. The optional `APP_NAME` and `DATABASE_URL` settings can be supplied as environment variables or through a root `.env` file. For example, a Windows SQLite URL uses forward slashes:
 
 ```powershell
 $env:APP_NAME = "Sprintly"
-$env:DATABASE_URL = "sqlite:///C:/path/to/Sprintly/sprintflow.db"
+$env:DATABASE_URL = "sqlite:///C:/path/to/Sprintly-KPIT/sprintflow.db"
 ```
 
-On application startup, SQLAlchemy creates missing tables. The current SQLite startup code also adds the nullable `jobs.result` column when it is absent from an existing `jobs` table; this is a narrow additive update, not a general migration system.
+On application startup, SQLAlchemy creates missing tables. The SQLite startup code also adds the nullable `jobs.result` column when it is absent from an existing `jobs` table. This is a narrow additive update, not a general migration system.
 
 ## Project structure
 
@@ -117,18 +125,81 @@ Sprintly/
 
 The nested template directories are placeholders; the implemented interface is rendered by `base.html` and `dashboard.html`.
 
+The main directories are organized by responsibility:
+
+| Path | Purpose |
+| --- | --- |
+| `app/models/` | SQLAlchemy entities and database relationships. |
+| `app/schemas/` | Pydantic request and response schemas, including shared text validation. |
+| `app/routers/` | FastAPI endpoints grouped by projects, stories, tasks, and jobs. |
+| `app/services/` | Job persistence, report construction, claiming, and retry operations. |
+| `app/workers/` | The asynchronous background polling loop. |
+| `app/templates/` | Jinja2 base layout and dashboard. Nested entity-template directories are placeholders. |
+| `app/static/css/`, `app/static/js/` | Dashboard styling and browser-side API/UI behavior. |
+
+`sprintflow.db` is a local runtime database file and is ignored by Git; the application continues to use that existing path to preserve stored data.
+
 ## Data model and relationships
 
-All four entities use the shared `created_at` and `updated_at` timestamp fields.
+The SQLAlchemy models map to the `projects`, `user_stories`, `tasks`, and `jobs` tables. All four entities inherit the shared `created_at` and `updated_at` timestamp fields.
 
-| Entity | Important fields | Relationships and constraints |
+```mermaid
+erDiagram
+    PROJECT ||--o{ USER_STORY : owns
+    USER_STORY ||--o{ TASK : contains
+
+    PROJECT {
+        INTEGER id PK
+        VARCHAR name
+        TEXT description
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    USER_STORY {
+        INTEGER id PK
+        INTEGER project_id FK
+        VARCHAR title
+        TEXT description
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    TASK {
+        INTEGER id PK
+        INTEGER user_story_id FK
+        VARCHAR title
+        TEXT description
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    JOB {
+        INTEGER id PK
+        VARCHAR job_type
+        VARCHAR status
+        INTEGER attempt_count
+        INTEGER max_attempts
+        TEXT last_error
+        JSON result
+        DATETIME completed_at
+        DATETIME created_at
+        DATETIME updated_at
+    }
+```
+
+`Job` is independent of the project hierarchy and has no foreign keys to the other entities. `description`, `last_error`, `result`, and `completed_at` are nullable. Project-to-story and story-to-task foreign keys are non-null and use `ON DELETE CASCADE`.
+
+| Entity / table | Important fields | Relationships and constraints |
 | --- | --- | --- |
-| `Project` | `id`, `name`, `description` | Owns an ordered collection of user stories. A project name cannot be blank. |
-| `UserStory` | `id`, `project_id`, `title`, `description` | `project_id` is a non-null foreign key to `projects.id` with `ON DELETE CASCADE`. A story belongs to one project and owns an ordered collection of tasks. A story title cannot be blank. |
-| `Task` | `id`, `user_story_id`, `title`, `description` | `user_story_id` is a non-null foreign key to `user_stories.id` with `ON DELETE CASCADE`. A task belongs to one story. A task title cannot be blank. |
-| `Job` | `id`, `job_type`, `status`, `attempt_count`, `max_attempts`, `last_error`, `result`, `completed_at` | Independent of the project hierarchy. `result` stores the report as JSON. Database checks constrain allowed statuses and attempt counts. |
+| `Project` / `projects` | `id` (primary key), `name` (`String(200)`, required), `description` (nullable), `created_at`, `updated_at` | Owns an ordered collection of user stories. The database rejects blank names. |
+| `UserStory` / `user_stories` | `id` (primary key), `project_id` (foreign key), `title` (`String(200)`, required), `description` (nullable), `created_at`, `updated_at` | Belongs to one project; owns an ordered collection of tasks. The database rejects blank titles. |
+| `Task` / `tasks` | `id` (primary key), `user_story_id` (foreign key), `title` (`String(200)`, required), `description` (nullable), `created_at`, `updated_at` | Belongs to one user story. The database rejects blank titles. |
+| `Job` / `jobs` | `id` (primary key), `job_type`, `status`, `attempt_count`, `max_attempts`, `last_error`, `result` (JSON), `completed_at`, `created_at`, `updated_at` | Not related to a project by a foreign key. Database checks constrain statuses and attempt counts. |
 
-SQLAlchemy relationships also use `delete-orphan` cascades for project-to-story and story-to-task ownership. SQLite foreign-key enforcement is enabled on database connections. Deleting a project therefore cascades to its stories and their tasks; deleting a story cascades to its tasks. Jobs are not linked to projects by a foreign key.
+SQLAlchemy relationships also use `delete-orphan` cascades for project-to-story and story-to-task ownership. SQLite foreign-key enforcement is enabled on each database connection. Deleting a project therefore cascades to its stories and their tasks; deleting a story cascades to its tasks.
+
+The `Job` status is stored as a string and is constrained to `pending`, `processing`, `completed`, or `failed`. The database enforces `attempt_count >= 0`, `max_attempts >= 1`, and `attempt_count <= max_attempts`. The application defaults `attempt_count` to `0` and `max_attempts` to `3`.
 
 ## API
 
@@ -184,14 +255,33 @@ Create and update schemas reject extra fields, trim required text, and enforce f
 
 The FastAPI lifespan initializes the database and starts one asynchronous polling worker. It polls approximately every two seconds, stops when application shutdown is requested, and runs its synchronous SQLAlchemy operations through `asyncio.to_thread` so those operations do not block the API event loop.
 
-The worker selects pending `sprint_health_rollup` jobs and claims each with a conditional database update. A successful claim sets the status to `processing` and increments `attempt_count`, preventing competing worker instances from claiming the same pending row. The report then records:
+The worker selects pending `sprint_health_rollup` jobs and claims each with a conditional database update. A successful claim sets the status to `processing` and increments `attempt_count`, preventing competing worker instances from claiming the same pending row. Only `sprint_health_rollup` jobs are processed by this worker; a generic job with another type is not executed. The report then records:
 
 - Overall project, story, and task totals.
 - Average tasks per story.
 - Projects without stories and stories without tasks.
 - A per-project breakdown and observations, including a generated timestamp and summary.
 
-On success, the worker stores the output in `Job.result`, sets the status to `completed`, and records `completed_at`. On an exception, it records `last_error` and returns the job to `pending` while attempts remain; after the configured maximum, it sets the status to `failed`. Manual retry resets the attempt count and allows a fresh attempt budget.
+The JSON result contains `generated_at`, `summary`, `totals`, `average_tasks_per_story`, `observations`, and per-project results. On success, the worker stores the output in `Job.result`, sets the status to `completed`, and records `completed_at`. On an exception, it records `last_error` and returns the job to `pending` while attempts remain; after the configured maximum, it sets the status to `failed`. The sprint health report endpoint uses three maximum attempts. Manual retry of a failed job resets the attempt count and clears its previous error and result.
+
+```mermaid
+flowchart TD
+    Project[Project] --> Story[User Story]
+    Story --> Task[Task]
+
+    Client[Dashboard or API client] --> Enqueue["POST /jobs/sprint-health-report"]
+    Enqueue --> Pending["Persistent job: pending"]
+    Pending --> Claim["Worker conditionally claims job<br/>status = processing; increment attempt_count"]
+    Claim --> Build["Build report from projects, stories, and tasks"]
+    Build --> Success{Report succeeds?}
+    Success -->|Yes| Complete["Store JSON result; status = completed"]
+    Success -->|No| Budget{Attempts remain?}
+    Budget -->|Yes| Retry["Record last_error; status = pending"]
+    Retry --> Pending
+    Budget -->|No| Failed["Record last_error; status = failed"]
+    Failed --> ManualRetry["POST /jobs/{job_id}/retry<br/>Reset attempt count, error, and result"]
+    ManualRetry --> Pending
+```
 
 Job records are persistent, but this implementation does not recover a job left in `processing` if the server process terminates during execution. There is one worker in the API process, not a separate distributed queue or worker service.
 
@@ -199,12 +289,18 @@ Job records are persistent, but this implementation does not recover a job left 
 
 Implemented safeguards include:
 
-- **Input validation and mass-assignment protection:** Pydantic request schemas validate and constrain fields, trim required text, and reject fields not explicitly allowed by each schema. Path identifiers are validated as positive integers, and update routes assign only the fields accepted by their schemas.
-- **Database integrity:** Database access uses SQLAlchemy ORM operations, and SQLite foreign-key enforcement is enabled for each database connection.
-- **Error handling and output escaping:** Missing records return `404` responses, and database constraint violations are rolled back and returned as generic `400` responses. Jinja2 escapes values rendered in HTML templates by default. Background job exceptions are logged and recorded; retryable failures return to the pending state, and exhausted jobs are marked failed.
-- **HTTP response headers:** Responses pass through middleware that sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+- **Input validation:** Pydantic schemas constrain project names and story/task titles to 1-200 characters and job types to 1-100 characters, trim required text, normalize blank optional descriptions to `null`, validate positive path identifiers, require `max_attempts` to be positive, and reject fields not allowed by each schema. Update routes assign only accepted schema fields.
+- **Database integrity:** SQLAlchemy ORM operations are used for persistence. SQLite foreign-key enforcement is enabled on each database connection, and project/story foreign keys use database cascades.
+- **Error handling:** Missing records return `404`. Database integrity failures are rolled back and returned as a generic `400` response rather than exposing the underlying constraint detail. Background worker exceptions are logged and saved in `last_error`; this value is also part of the job API response.
+- **Template and browser output:** Jinja2 HTML templates auto-escape rendered values. The dashboard JavaScript also escapes dynamic values before inserting them into HTML.
+- **Background jobs:** A conditional update claims pending report jobs and increments the attempt counter. Retries are bounded by `max_attempts`; exhausted jobs become `failed` and can be manually retried.
+- **HTTP security headers:** Middleware adds these response headers:
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
 
-Authentication, role-based access control (RBAC), rate limiting, and production HTTPS configuration are **not implemented**. The app does not provide user accounts or per-user data isolation, so do not expose it publicly or treat its routes as access-controlled. The Bootstrap stylesheet is loaded from jsDelivr and the current template does not specify Subresource Integrity metadata.
+Authentication, role-based access control (RBAC), rate limiting, and production HTTPS configuration are **not implemented**. The app does not provide user accounts or per-user data isolation, so its routes are not access-controlled. The Bootstrap stylesheet is loaded from jsDelivr and the current template does not specify Subresource Integrity metadata.
 
 ## Design decisions and trade-offs
 
@@ -220,9 +316,14 @@ AI assistance was used during development for implementation support and documen
 
 ## Future improvements
 
-- Add authentication, authorization, and per-user or per-team project ownership.
+- Add authentication, role-based access control, and per-user or per-team project ownership.
+- Add rate limiting and production HTTPS configuration at the deployment boundary.
 - Model sprints, task states, estimates, and due dates to support progress and velocity reporting.
 - Add a migration tool such as Alembic and recover or requeue stale `processing` jobs.
 - Add automated API, worker, and browser tests and run them in continuous integration.
 - Add pagination and filtering for larger project and job lists.
 - Consider a dedicated queue/worker service and a server-managed Bootstrap asset policy for production.
+
+## Conclusion
+
+Sprintly provides a compact project, user-story, and task workflow with a browser dashboard, a documented JSON API, and persistent background health reports. This README describes the current implementation and its limitations; production use should wait until the deferred access-control, rate-limiting, and HTTPS measures are addressed.
