@@ -2,6 +2,14 @@
 
 Sprintly is a small Agile project-management application for organizing projects, user stories, and tasks. It combines a FastAPI JSON API with a Jinja2 dashboard and a persistent background workflow that generates project-structure health reports.
 
+## Project Demonstration Video
+
+The complete project demonstration, including the application walkthrough and API documentation, is available here:
+
+[▶ Watch Sprintly Project Demonstration](https://drive.google.com/file/d/1VblaU0S_XA08AXunDUGs6BHl7F-Alkhk/view?usp=sharing)
+
+**Video:** Full project walkthrough with voice narration.
+
 ## Features
 
 - **Dashboard:** shows total projects, user stories, and tasks, along with recent projects and background jobs.
